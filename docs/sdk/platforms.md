@@ -127,7 +127,12 @@ binary and a watch say theirs by its number, so an ABI keeps its number.
 | --- | --- | --- | --- |
 | 1 | `armv7m` | Cortex-M3 Thumb, soft float, position independent | `arm-none-eabi` |
 | 2 | `xtensa-esp32s3` | the ESP32-S3's configuration of the Xtensa LX7, windowed calls | `xtensa-esp-elf` |
-| 3 | `rv32imc` | RV32IMC, `ilp32` calls, soft float, position independent | `riscv-none-elf` |
+| 3 | `rv32imc` | RV32IMC, `ilp32` calls, soft float, position independent | `riscv64-pebbleos-elf`, `riscv64-unknown-elf` or `riscv-none-elf` |
+
+An ABI that several toolchains build for takes the one installed next to
+the SDK, or else the first of them on `PATH`. What a binary is compiled
+with does not depend on which: the build names the libraries of `rv32imc`
+by how the toolchains spell them (`rv32imc_zicsr_zifencei`).
 
 `rv32imc` leaves out what not every core has: atomics (A), floating point
 registers (F, D) and the bit manipulation extensions. An Xtensa core is
@@ -151,8 +156,10 @@ A binary of any ABI has the same header and is loaded the same way
 - which relocations name a word that holds an address, which the watch
   adds the load address to. Xtensa code loads every address out of such a
   word, so it needs no position independent code; the other two keep
-  addresses out of their instructions. On RV32 the build refuses a binary
-  that has an address in an instruction, which the watch could not move.
+  addresses out of their instructions. For the other ABIs the build knows
+  which relocations need nothing done, and refuses a binary with any
+  other: an address in an instruction, which the watch could not move, as
+  in a library that was not compiled position independent.
 
 Only a flexible binary is built for another ABI than the first: a binary
 built for a platform is for watches that all have the first. It is named

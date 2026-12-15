@@ -339,6 +339,21 @@ class TestFlexible(unittest.TestCase):
         self.assertIsNone(parse("emery"))
         self.assertIsNone(parse("rect"))
 
+    def test_abi_prefix(self):
+        # The first toolchain PATH has, ours ahead of the others'.
+        prefixes = sdk_platform.ABI_BUILDS["rv32imc"]["prefixes"]
+        self.assertEqual(prefixes[0], "riscv64-pebbleos-elf-")
+        self.assertEqual(
+            sdk_platform.abi_prefix("rv32imc", which=lambda name: True), prefixes[0]
+        )
+        self.assertEqual(
+            sdk_platform.abi_prefix(
+                "rv32imc", which=lambda name: name == prefixes[-1] + "gcc"
+            ),
+            prefixes[-1],
+        )
+        self.assertIsNone(sdk_platform.abi_prefix("rv32imc", which=lambda name: None))
+
     def test_abis(self):
         # A binary says its ABI by its place, so the places stay.
         self.assertEqual(sdk_platform.ABIS[:3], ("armv7m", "xtensa-esp32s3", "rv32imc"))
@@ -352,10 +367,11 @@ class TestFlexible(unittest.TestCase):
                 set(build),
                 {
                     "toolchain",
-                    "prefix",
+                    "prefixes",
                     "flags",
+                    "libraries",
                     "relocations",
-                    "unrelocatable",
+                    "relative",
                     "text",
                 },
             )

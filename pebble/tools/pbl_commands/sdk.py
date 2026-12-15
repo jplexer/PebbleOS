@@ -70,7 +70,12 @@ class Sdk(PblCommand):
         from pbl.build import BuildDir
 
         sys.path.insert(0, PEBBLE_TOOLS)
-        from pebble_sdk_platform import ABI_BUILDS, ABIS, pebble_platforms
+        from pebble_sdk_platform import (
+            ABI_BUILDS,
+            ABIS,
+            abi_prefix,
+            pebble_platforms,
+        )
 
         base = getattr(args, "build_dir", None) or os.path.join(
             self.topdir, DEFAULT_BUILD_DIR
@@ -135,11 +140,12 @@ class Sdk(PblCommand):
         for abi in ABIS:
             if abi in built_abis or self.dry_run:
                 continue
-            prefix = ABI_BUILDS[abi]["prefix"]
-            if shutil.which(prefix + "gcc") is None:
+            prefix = abi_prefix(abi)
+            if prefix is None:
+                names = ", ".join(p + "gcc" for p in ABI_BUILDS[abi]["prefixes"])
                 if abi in (args.abi or []):
-                    self.die(f"{prefix}gcc, which builds for {abi}, is not on PATH")
-                self.wrn(f"No {prefix}gcc on PATH: the SDK will not build for {abi}")
+                    self.die(f"No compiler for {abi} on PATH: {names}")
+                self.wrn(f"The SDK will not build for {abi}: none of {names} on PATH")
                 continue
             self.check_cmd(
                 [

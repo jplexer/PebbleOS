@@ -902,8 +902,9 @@ def configure(args):
     emit("PEBBLE_ABI", abi)
     emit("PEBBLE_ABI_NESTED", abi != ABIS[0])
     emit("PEBBLE_ABI_TOOLCHAIN", ABI_BUILDS[abi]["toolchain"])
-    emit("PEBBLE_ABI_PREFIX", ABI_BUILDS[abi]["prefix"])
+    emit("PEBBLE_ABI_PREFIXES", list(ABI_BUILDS[abi]["prefixes"]))
     emit("PEBBLE_ABI_FLAGS", ABI_BUILDS[abi]["flags"])
+    emit("PEBBLE_ABI_LIBRARIES", ABI_BUILDS[abi]["libraries"])
     emit("PEBBLE_EXTRA_ABIS", list(abi_builds))
     for other, builds in abi_builds.items():
         emit(f"PEBBLE_ABI_{other}_PLATFORMS", builds)
@@ -1402,7 +1403,7 @@ def binary(args):
         has_worker=args.has_worker,
         max_binary_size=platform["max_app_binary_size"],
         relocations=ABI_BUILDS[platform["abi"]]["relocations"],
-        unrelocatable=ABI_BUILDS[platform["abi"]]["unrelocatable"],
+        relative=ABI_BUILDS[platform["abi"]]["relative"],
     )
 
     ram = sum(size(args.elf))

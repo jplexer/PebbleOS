@@ -253,7 +253,9 @@ def main():
     parser.add_argument("--output", required=True, help="directory for libpebble.a")
     args = parser.parse_args()
 
-    os.environ["CROSS_COMPILE"] = args.cross_compile or ABI_BUILDS[args.abi]["prefix"]
+    os.environ["CROSS_COMPILE"] = (
+        args.cross_compile or ABI_BUILDS[args.abi]["prefixes"][0]
+    )
     with open(args.api) as f:
         functions = [
             SimpleNamespace(name=f["name"], removed=f["removed"])

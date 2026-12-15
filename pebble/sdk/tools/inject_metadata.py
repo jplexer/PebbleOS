@@ -106,7 +106,7 @@ def inject_metadata(
     has_worker=False,
     max_binary_size=None,
     relocations=ABS_RELOC_TYPES,
-    unrelocatable=(),
+    relative=None,
 ):
     if max_binary_size is None:
         max_binary_size = MAX_APP_BINARY_SIZE
@@ -220,7 +220,13 @@ def inject_metadata(
             # .init_array and .fini_array) is linked as absolute on arm-none-eabi.
             if columns[2] in relocations:
                 entries.append(int(columns[0], 16))
-            elif columns[2] in unrelocatable:
+            elif (
+                relative is not None
+                and columns[2].startswith("R_")
+                and columns[2] not in relative
+            ):
+                # Neither a word to move nor known to need nothing: an
+                # address in an instruction, or a relocation nobody looked at.
                 symbol = columns[4] if len(columns) > 4 else "?"
                 raise RuntimeError(
                     f"The app has code that only runs where it was linked ({columns[2]} "

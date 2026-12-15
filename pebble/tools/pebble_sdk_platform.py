@@ -29,6 +29,7 @@ The platforms come from
 import json
 import os
 import re
+import shutil
 
 DESCRIPTOR_VERSION = 1
 
@@ -43,21 +44,25 @@ EXPERIMENTAL_ABIS = ("xtensa-esp32s3", "rv32imc")
 # What a binary of each ABI is built with.
 #
 # toolchain: the directory of its compiler beside an installed SDK.
-# prefix: what the names of the compiler's tools start with.
+# prefixes: what the names of the compiler's tools start with, the first
+#   one found being used: our own toolchain's ahead of the others'.
 # flags: what its code is compiled and linked with.
+# libraries: what it is linked with after the SDK and its packages.
 # relocations: the relocations of a word that holds an address. The watch
 #   adds where it loaded the binary to each of them.
-# unrelocatable: the relocations of code that holds an address in an
-#   instruction, which the watch cannot move.
+# relative: the relocations of what does not depend on where the binary is
+#   loaded. A binary with a relocation of neither kind is refused, None
+#   leaving them unchecked.
 # text: the code sections, as the linker script lists them.
 _TEXT = "*(.text)\n        *(.text.*)"
 ABI_BUILDS = {
     "armv7m": {
         "toolchain": "arm-none-eabi",
-        "prefix": "arm-none-eabi-",
+        "prefixes": ("arm-none-eabi-",),
         "flags": ["-mcpu=cortex-m3", "-mthumb", "-fPIE"],
+        "libraries": [],
         "relocations": ("R_ARM_ABS32", "R_ARM_TARGET1"),
-        "unrelocatable": (),
+        "relative": None,
         "text": _TEXT,
     },
     # The ESP32-S3's configuration of the LX7, windowed calls. Its code
@@ -65,10 +70,24 @@ ABI_BUILDS = {
     # it is not compiled position independent.
     "xtensa-esp32s3": {
         "toolchain": "xtensa-esp-elf",
-        "prefix": "xtensa-esp32s3-elf-",
+        "prefixes": ("xtensa-esp32s3-elf-",),
         "flags": [],
+        "libraries": [],
         "relocations": ("R_XTENSA_32", "R_XTENSA_32_ABS"),
-        "unrelocatable": (),
+        "relative": (
+            "R_XTENSA_NONE",
+            "R_XTENSA_SLOT0_OP",
+            "R_XTENSA_ASM_EXPAND",
+            "R_XTENSA_DIFF8",
+            "R_XTENSA_DIFF16",
+            "R_XTENSA_DIFF32",
+            "R_XTENSA_PDIFF8",
+            "R_XTENSA_PDIFF16",
+            "R_XTENSA_PDIFF32",
+            "R_XTENSA_NDIFF8",
+            "R_XTENSA_NDIFF16",
+            "R_XTENSA_NDIFF32",
+        ),
         # A literal comes before the code that loads it.
         "text": "*(.literal .text .literal.* .text.*)",
     },
@@ -76,16 +95,53 @@ ABI_BUILDS = {
     # no floating point registers, which not every core has.
     "rv32imc": {
         "toolchain": "riscv-none-elf",
-        "prefix": "riscv-none-elf-",
-        # The watch sets no global pointer for the small data sections.
-        "flags": ["-march=rv32imc", "-mabi=ilp32", "-msmall-data-limit=0", "-fPIE"],
+        "prefixes": (
+            "riscv64-pebbleos-elf-",
+            "riscv64-unknown-elf-",
+            "riscv-none-elf-",
+        ),
+        # The march is spelled as the toolchains name their libraries, or
+        # one of them links those of its default. The watch sets no global
+        # pointer for the small data sections.
+        "flags": [
+            "-march=rv32imc_zicsr_zifencei",
+            "-mabi=ilp32",
+            "-msmall-data-limit=0",
+            "-fPIE",
+        ],
+        # The C library by name: what a toolchain links by itself may come
+        # with a library for the board, which an app has none of.
+        "libraries": ["-nolibc", "-lc", "-lgcc"],
         "relocations": ("R_RISCV_32",),
-        "unrelocatable": (
-            "R_RISCV_HI20",
-            "R_RISCV_LO12_I",
-            "R_RISCV_LO12_S",
-            "R_RISCV_GPREL_I",
-            "R_RISCV_GPREL_S",
+        "relative": (
+            "R_RISCV_NONE",
+            "R_RISCV_RELAX",
+            "R_RISCV_ALIGN",
+            "R_RISCV_BRANCH",
+            "R_RISCV_JAL",
+            "R_RISCV_CALL",
+            "R_RISCV_CALL_PLT",
+            "R_RISCV_RVC_BRANCH",
+            "R_RISCV_RVC_JUMP",
+            "R_RISCV_PCREL_HI20",
+            "R_RISCV_PCREL_LO12_I",
+            "R_RISCV_PCREL_LO12_S",
+            # Through the .got, whose words are relocated.
+            "R_RISCV_GOT_HI20",
+            "R_RISCV_32_PCREL",
+            "R_RISCV_ADD8",
+            "R_RISCV_ADD16",
+            "R_RISCV_ADD32",
+            "R_RISCV_SUB6",
+            "R_RISCV_SUB8",
+            "R_RISCV_SUB16",
+            "R_RISCV_SUB32",
+            "R_RISCV_SET6",
+            "R_RISCV_SET8",
+            "R_RISCV_SET16",
+            "R_RISCV_SET32",
+            "R_RISCV_SET_ULEB128",
+            "R_RISCV_SUB_ULEB128",
         ),
         "text": _TEXT,
     },
@@ -191,6 +247,15 @@ FROZEN_DESCRIPTORS = [
 
 class PlatformError(Exception):
     pass
+
+
+def abi_prefix(abi, which=shutil.which):
+    """The prefix of the tools of the first toolchain on PATH that builds
+    for an ABI, or None."""
+    for prefix in ABI_BUILDS[abi]["prefixes"]:
+        if which(prefix + "gcc"):
+            return prefix
+    return None
 
 
 def validate_descriptor(desc):

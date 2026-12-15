@@ -92,8 +92,24 @@ class TestInjectMetadata(unittest.TestCase):
                 "000000d0 00000101 R_RISCV_32 0000003a handler + 0\n"
             ),
             relocations=("R_RISCV_32",),
-            unrelocatable=("R_RISCV_HI20",),
+            relative=("R_RISCV_PCREL_HI20",),
         )
+
+    def test_unknown_relocation_is_refused(self):
+        # Only what is known to need nothing is let through.
+        relocs = (
+            "Relocation section '.rela.text' contains 1 entry:\n"
+            "Offset Info Type Sym. Value Symbol's Name + Addend\n"
+            "000000b8 0000011a R_RISCV_TPREL_HI20 00000154 s_count + 0\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "R_RISCV_TPREL_HI20"):
+            self.inject(
+                0x1000,
+                0x1000,
+                relocs=relocs,
+                relocations=("R_RISCV_32",),
+                relative=("R_RISCV_PCREL_HI20",),
+            )
 
     def test_code_that_cannot_be_moved(self):
         with self.assertRaisesRegex(RuntimeError, "R_RISCV_HI20 to s_count"):
@@ -106,7 +122,7 @@ class TestInjectMetadata(unittest.TestCase):
                     "000000b8 0000011a R_RISCV_HI20 00000154 s_count + 0\n"
                 ),
                 relocations=("R_RISCV_32",),
-                unrelocatable=("R_RISCV_HI20",),
+                relative=("R_RISCV_PCREL_HI20",),
             )
 
     def test_wide_load_size_boundary(self):

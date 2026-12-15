@@ -8,27 +8,43 @@
 
 set(CMAKE_SYSTEM_NAME Generic)
 
-if(NOT PEBBLE_ABI_PREFIX)
+if(NOT PEBBLE_ABI_PREFIXES)
   set(PEBBLE_ABI armv7m)
   set(PEBBLE_ABI_TOOLCHAIN arm-none-eabi)
-  set(PEBBLE_ABI_PREFIX arm-none-eabi-)
+  set(PEBBLE_ABI_PREFIXES arm-none-eabi-)
 endif()
 set(CMAKE_SYSTEM_PROCESSOR ${PEBBLE_ABI})
 # The compiler checks configure projects of their own.
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES
-  PEBBLE_ABI PEBBLE_ABI_TOOLCHAIN PEBBLE_ABI_PREFIX)
+  PEBBLE_ABI PEBBLE_ABI_TOOLCHAIN PEBBLE_ABI_PREFIXES)
 
 get_filename_component(_pebble_toolchain
   ${CMAKE_CURRENT_LIST_DIR}/../../../toolchain/${PEBBLE_ABI_TOOLCHAIN}/bin ABSOLUTE)
 
-foreach(tool gcc gcc-ar gcc-ranlib objcopy size)
+# The toolchain next to the SDK, or else the first of the ABI's toolchains
+# PATH has.
+foreach(where "PATHS;${_pebble_toolchain};NO_DEFAULT_PATH" "")
+  foreach(prefix ${PEBBLE_ABI_PREFIXES})
+    find_program(PEBBLE_GCC ${prefix}gcc ${where})
+  endforeach()
+endforeach()
+if(NOT PEBBLE_GCC)
+  list(TRANSFORM PEBBLE_ABI_PREFIXES APPEND gcc OUTPUT_VARIABLE _pebble_compilers)
+  list(JOIN _pebble_compilers ", " _pebble_compilers)
+  message(FATAL_ERROR
+    "No compiler for ${PEBBLE_ABI} (${_pebble_compilers}) in ${_pebble_toolchain} "
+    "or on PATH")
+endif()
+get_filename_component(_pebble_bin ${PEBBLE_GCC} DIRECTORY)
+get_filename_component(_pebble_prefix ${PEBBLE_GCC} NAME)
+string(REGEX REPLACE "gcc(\\.exe)?$" "" _pebble_prefix ${_pebble_prefix})
+
+foreach(tool gcc-ar gcc-ranlib objcopy size)
   string(TOUPPER ${tool} var)
   string(REPLACE "-" "_" var ${var})
-  find_program(PEBBLE_${var} ${PEBBLE_ABI_PREFIX}${tool} HINTS ${_pebble_toolchain})
+  find_program(PEBBLE_${var} ${_pebble_prefix}${tool} HINTS ${_pebble_bin} ${_pebble_toolchain})
   if(NOT PEBBLE_${var})
-    message(FATAL_ERROR
-      "${PEBBLE_ABI_PREFIX}${tool}, which builds for ${PEBBLE_ABI}, is neither in "
-      "${_pebble_toolchain} nor on PATH")
+    message(FATAL_ERROR "No ${_pebble_prefix}${tool} beside ${PEBBLE_GCC}")
   endif()
 endforeach()
 

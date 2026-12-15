@@ -115,6 +115,7 @@ function(_pebble_platform p)
   # Packages call each other and the SDK in whatever order they like.
   target_link_libraries(pebble_${p} INTERFACE
     -Wl,--start-group ${PEBBLE_${p}_SDK_LIB}/libpebble.a ${PEBBLE_${p}_PACKAGE_ARCHIVES} -Wl,--end-group
+    ${PEBBLE_ABI_LIBRARIES}
   )
 
   set(outputs ${build}/${p}/src/resource_ids.auto.h ${build}/${p}/src/resource_ids.auto.c
