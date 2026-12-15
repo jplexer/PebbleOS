@@ -94,10 +94,16 @@ function(_pebble_platform p)
     -fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=../
     -fmacro-prefix-map=${CMAKE_BINARY_DIR}/=
   )
+  # The first ABI's time_t is 32 bits wide, the others' 64, whatever their
+  # toolchain's is.
+  set(time_t "time_t=long")
+  if(PEBBLE_ABI_NESTED)
+    set(time_t "time_t=long long")
+  endif()
   target_compile_definitions(pebble_${p} INTERFACE
     ${PEBBLE_${p}_DEFINES}
     $<IF:$<CONFIG:Debug>,PBL_DEBUG,RELEASE>
-    $<$<BOOL:${PEBBLE_${p}_OWN_TIME_H}>:_TIME_H_;time_t=long>
+    "$<$<BOOL:${PEBBLE_${p}_OWN_TIME_H}>:_TIME_H_;${time_t}>"
   )
   target_include_directories(pebble_${p} INTERFACE
     ${PEBBLE_${p}_SDK_INCLUDE}
