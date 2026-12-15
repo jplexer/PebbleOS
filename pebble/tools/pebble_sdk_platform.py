@@ -32,7 +32,64 @@ import re
 
 DESCRIPTOR_VERSION = 1
 
-ABIS = ("armv7m",)
+# What app binaries are compiled for. A binary says which by the place of its
+# ABI here, counted from 1, so an ABI keeps its place.
+ABIS = ("armv7m", "xtensa-esp32s3", "rv32imc")
+
+# The ABIs no firmware runs yet. What a binary of one is compiled with may
+# still change, so a project is only built for one it asks for.
+EXPERIMENTAL_ABIS = ("xtensa-esp32s3", "rv32imc")
+
+# What a binary of each ABI is built with.
+#
+# toolchain: the directory of its compiler beside an installed SDK.
+# prefix: what the names of the compiler's tools start with.
+# flags: what its code is compiled and linked with.
+# relocations: the relocations of a word that holds an address. The watch
+#   adds where it loaded the binary to each of them.
+# unrelocatable: the relocations of code that holds an address in an
+#   instruction, which the watch cannot move.
+# text: the code sections, as the linker script lists them.
+_TEXT = "*(.text)\n        *(.text.*)"
+ABI_BUILDS = {
+    "armv7m": {
+        "toolchain": "arm-none-eabi",
+        "prefix": "arm-none-eabi-",
+        "flags": ["-mcpu=cortex-m3", "-mthumb", "-fPIE"],
+        "relocations": ("R_ARM_ABS32", "R_ARM_TARGET1"),
+        "unrelocatable": (),
+        "text": _TEXT,
+    },
+    # The ESP32-S3's configuration of the LX7, windowed calls. Its code
+    # loads every address out of a literal, a word the watch can move, so
+    # it is not compiled position independent.
+    "xtensa-esp32s3": {
+        "toolchain": "xtensa-esp-elf",
+        "prefix": "xtensa-esp32s3-elf-",
+        "flags": [],
+        "relocations": ("R_XTENSA_32", "R_XTENSA_32_ABS"),
+        "unrelocatable": (),
+        # A literal comes before the code that loads it.
+        "text": "*(.literal .text .literal.* .text.*)",
+    },
+    # RV32IMC with the ilp32 calling convention and soft float: no atomics,
+    # no floating point registers, which not every core has.
+    "rv32imc": {
+        "toolchain": "riscv-none-elf",
+        "prefix": "riscv-none-elf-",
+        # The watch sets no global pointer for the small data sections.
+        "flags": ["-march=rv32imc", "-mabi=ilp32", "-msmall-data-limit=0", "-fPIE"],
+        "relocations": ("R_RISCV_32",),
+        "unrelocatable": (
+            "R_RISCV_HI20",
+            "R_RISCV_LO12_I",
+            "R_RISCV_LO12_S",
+            "R_RISCV_GPREL_I",
+            "R_RISCV_GPREL_S",
+        ),
+        "text": _TEXT,
+    },
+}
 
 # feature: (the define apps are given, the resource tag)
 FEATURES = {
@@ -252,22 +309,29 @@ FLEXIBLE_APP_MEMORY = 0x10000
 # does an app built for a smaller one.
 FLEXIBLE_MAX_DISPLAY = (512, 512)
 
-_FLEXIBLE_NAME = re.compile(r"(?:(any)|(rect|round|any)-(bw|color|any))((?:\+[a-z]+)*)")
+_FLEXIBLE_NAME = re.compile(
+    r"(?:(any)|(rect|round|any)-(bw|color|any))((?:\+[a-z]+)*)(?:\.([a-z0-9-]+))?"
+)
 
 
-def flexible_name(shape, color, requires=()):
+def flexible_name(shape, color, requires=(), abi=ABIS[0]):
     """The name of a flexible build, and of its directory in a pbw: its
     class and the resource tags of the features it requires,
-    "rect-color+mic"."""
+    "rect-color+mic". One for another ABI than the first ends in that ABI,
+    "rect-color+mic.rv32imc"."""
     tags = [FEATURES[f][1] for f in FEATURES if f in requires]
-    return "+".join([display_class({"shape": shape, "color": color}), *tags])
+    name = "+".join([display_class({"shape": shape, "color": color}), *tags])
+    return name if abi == ABIS[0] else f"{name}.{abi}"
 
 
 def parse_flexible_name(name):
-    """The shape, colour and required features a flexible build is named
-    after, or None if the name is not that of one."""
+    """The shape, colour, required features and ABI a flexible build is
+    named after, or None if the name is not that of one."""
     m = _FLEXIBLE_NAME.fullmatch(name)
     if not m:
+        return None
+    abi = m.group(5) or ABIS[0]
+    if abi not in ABIS:
         return None
     by_tag = {tag: feature for feature, (_, tag) in FEATURES.items() if tag}
     tags = m.group(4).split("+")[1:]
@@ -277,9 +341,9 @@ def parse_flexible_name(name):
     shape = m.group(1) or m.group(2)
     color = "any" if m.group(3) in (None, "any") else m.group(3) == "color"
     # One name for one build.
-    if name != flexible_name(shape, color, requires):
+    if name != flexible_name(shape, color, requires, abi):
         return None
-    return shape, color, requires
+    return shape, color, requires, abi
 
 
 def _flexible_limits(shape, color):
@@ -297,14 +361,19 @@ def _flexible_limits(shape, color):
     return limits
 
 
-def flexible_build(shape, color, requires=()):
+def flexible_build(shape, color, requires=(), abi=ABIS[0]):
     """What a flexible binary is built with, as the builds read a platform.
     It is of a class instead of a platform, and runs on every display of
     that class: it is given no display size and no platform name. Of the
     features it is only given those it requires, which every watch it runs
     on then has; it asks the watch for the others. One of the shape "any"
     is given no shape either, and asks the watch for that too, as does one
-    of the colour "any" for the colour depth."""
+    of the colour "any" for the colour depth.
+
+    One for another ABI than the first is the same binary compiled for it,
+    with the same resources: it is given the tags of the first."""
+    if abi not in ABIS:
+        raise PlatformError(f"unknown ABI {abi!r}")
     unknown = sorted(set(requires) - set(FEATURES))
     if unknown:
         raise PlatformError(f"unknown features {', '.join(unknown)}")
@@ -312,7 +381,7 @@ def flexible_build(shape, color, requires=()):
     if untagged:
         raise PlatformError(f"{', '.join(untagged)} cannot be required")
     requires = [f for f in FEATURES if f in requires]
-    name = flexible_name(shape, color, requires)
+    name = flexible_name(shape, color, requires, abi)
     defines = ["PBL_FLEXIBLE"]
     tags = []
     if color == "any":
@@ -332,7 +401,7 @@ def flexible_build(shape, color, requires=()):
     limits = _flexible_limits(shape, color)
     platform = {
         "NAME": name,
-        "ABI": ABIS[0],
+        "ABI": abi,
         "DEFINES": defines,
         "BUILD_DIR": name,
         "BUNDLE_BIN_DIR": name,
@@ -343,7 +412,7 @@ def flexible_build(shape, color, requires=()):
         "DESCRIPTOR": {
             "version": DESCRIPTOR_VERSION,
             "name": name,
-            "abi": ABIS[0],
+            "abi": abi,
             "flexible": True,
             "display": {"shape": shape, "color": color},
             "requires": requires,

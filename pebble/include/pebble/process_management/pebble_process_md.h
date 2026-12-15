@@ -210,7 +210,9 @@ PlatformType process_metadata_get_app_sdk_platform(const PebbleProcessMd *md);
 //! The values of PebblePlatformInfo. They are here rather than beside the struct because that
 //! header is also the SDK's, which has no PBL_BIT().
 typedef enum {
-  PLATFORM_ABI_ARMV7M = 1, //!< Cortex-M3 Thumb, soft float
+  PLATFORM_ABI_ARMV7M = 1,         //!< Cortex-M3 Thumb, soft float
+  PLATFORM_ABI_XTENSA_ESP32S3 = 2, //!< The ESP32-S3's LX7, windowed calls
+  PLATFORM_ABI_RV32IMC = 3,        //!< RV32IMC, ilp32, soft float
 } PebblePlatformAbi;
 
 //! A reader takes a shape it does not know as one it cannot show.

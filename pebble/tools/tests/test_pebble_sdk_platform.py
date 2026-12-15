@@ -309,15 +309,27 @@ class TestFlexible(unittest.TestCase):
 
     def test_names(self):
         parse = sdk_platform.parse_flexible_name
-        self.assertEqual(parse("rect-bw"), ("rect", False, []))
-        self.assertEqual(parse("any-color+mic"), ("any", True, ["microphone"]))
-        self.assertEqual(parse("any+mic"), ("any", "any", ["microphone"]))
-        self.assertEqual(parse("any"), ("any", "any", []))
-        self.assertEqual(parse("rect-any"), ("rect", "any", []))
+        self.assertEqual(parse("rect-bw"), ("rect", False, [], "armv7m"))
+        self.assertEqual(
+            parse("any-color+mic"), ("any", True, ["microphone"], "armv7m")
+        )
+        self.assertEqual(parse("any+mic"), ("any", "any", ["microphone"], "armv7m"))
+        self.assertEqual(parse("any"), ("any", "any", [], "armv7m"))
+        self.assertEqual(parse("rect-any"), ("rect", "any", [], "armv7m"))
         self.assertIsNone(parse("any-any"))
         self.assertEqual(
-            parse("round-color+mic+health"), ("round", True, ["microphone", "health"])
+            parse("round-color+mic+health"),
+            ("round", True, ["microphone", "health"], "armv7m"),
         )
+        # For another ABI than the first, which no name ends in.
+        self.assertEqual(parse("any.rv32imc"), ("any", "any", [], "rv32imc"))
+        self.assertEqual(
+            parse("rect-color+mic.xtensa-esp32s3"),
+            ("rect", True, ["microphone"], "xtensa-esp32s3"),
+        )
+        self.assertIsNone(parse("any.armv7m"))
+        self.assertIsNone(parse("any.mips"))
+        self.assertIsNone(parse("emery.rv32imc"))
         # One name for one build: features in their own order, each once.
         self.assertIsNone(parse("round-color+health+mic"))
         self.assertIsNone(parse("rect-color+mic+mic"))
@@ -326,6 +338,45 @@ class TestFlexible(unittest.TestCase):
         self.assertIsNone(parse("rect-color~mic"))
         self.assertIsNone(parse("emery"))
         self.assertIsNone(parse("rect"))
+
+    def test_abis(self):
+        # A binary says its ABI by its place, so the places stay.
+        self.assertEqual(sdk_platform.ABIS[:3], ("armv7m", "xtensa-esp32s3", "rv32imc"))
+        self.assertEqual(set(sdk_platform.ABI_BUILDS), set(sdk_platform.ABIS))
+        self.assertNotIn(sdk_platform.ABIS[0], sdk_platform.EXPERIMENTAL_ABIS)
+        self.assertLessEqual(
+            set(sdk_platform.EXPERIMENTAL_ABIS), set(sdk_platform.ABIS)
+        )
+        for build in sdk_platform.ABI_BUILDS.values():
+            self.assertEqual(
+                set(build),
+                {
+                    "toolchain",
+                    "prefix",
+                    "flags",
+                    "relocations",
+                    "unrelocatable",
+                    "text",
+                },
+            )
+
+    def test_flexible_build_for_another_abi(self):
+        first = sdk_platform.flexible_build("rect", True, ["microphone"])
+        build = sdk_platform.flexible_build("rect", True, ["microphone"], "rv32imc")
+        self.assertEqual(build["NAME"], "rect-color+mic.rv32imc")
+        self.assertEqual(build["ABI"], "rv32imc")
+        self.assertEqual(build["DESCRIPTOR"]["abi"], "rv32imc")
+        self.assertEqual(build["BUNDLE_BIN_DIR"], "rect-color+mic.rv32imc")
+        # The same binary otherwise, with the same resources.
+        for key in ("DEFINES", "TAGS", "REQUIRES", "MAX_APP_MEMORY_SIZE"):
+            self.assertEqual(build[key], first[key])
+        self.assertEqual(pebble_platforms["rect-color+mic.rv32imc"], build)
+        self.assertEqual(
+            sdk_platform.bundle_description("any.xtensa-esp32s3")["abi"],
+            "xtensa-esp32s3",
+        )
+        with self.assertRaises(PlatformError):
+            sdk_platform.flexible_build("rect", True, abi="mips")
 
     def test_looked_up_like_a_platform(self):
         build = pebble_platforms["rect-color+mic"]
