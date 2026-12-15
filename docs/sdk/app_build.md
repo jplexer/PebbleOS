@@ -162,9 +162,10 @@ flexible project is built for, it configures and runs a build of the same
 project in `<build>/abi/<ABI>`, with that ABI's toolchain. That one builds
 the flexible binaries alone, as `app_any.rv32imc`, and the first puts them
 into the bundle, or into `dist.zip` for a package. What the project's
-`CMakeLists.txt` sets reaches both builds; of what is given on the command
-line the second is passed `CMAKE_BUILD_TYPE` and
-`PEBBLE_WARNINGS_AS_ERRORS`.
+`CMakeLists.txt` sets reaches both builds, and so does what the first was
+configured with on the command line, but for the compiler and what says
+which build it is. The second runs on every build, and finds out for
+itself what is out of date.
 
 ## Functions
 

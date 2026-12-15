@@ -302,6 +302,30 @@ endfunction()
 function(_pebble_abi_builds file out)
   set(build ${CMAKE_BINARY_DIR})
   file(READ ${build}/pebble/timestamp timestamp)
+
+  # What this build was configured with is what theirs are configured with,
+  # but for what says which build it is and which compiler it has.
+  set(own PEBBLE_ABI PEBBLE_ABIS PEBBLE_PLATFORMS PEBBLE_TIMESTAMP PebbleSDK_DIR)
+  set(cache "")
+  get_cmake_property(variables CACHE_VARIABLES)
+  foreach(variable ${variables})
+    get_property(type CACHE ${variable} PROPERTY TYPE)
+    get_property(help CACHE ${variable} PROPERTY HELPSTRING)
+    if(variable IN_LIST own OR type MATCHES "^(INTERNAL|STATIC|FILEPATH)$")
+      continue()
+    endif()
+    # Of CMake's own, only the ones given on the command line.
+    if(variable MATCHES "^CMAKE_" AND NOT variable STREQUAL "CMAKE_BUILD_TYPE" AND
+       (NOT help MATCHES "specified on the command line" OR
+        variable MATCHES "^CMAKE_(TOOLCHAIN_FILE|GENERATOR|[A-Z]+_COMPILER)"))
+      continue()
+    endif()
+    if(type STREQUAL "UNINITIALIZED")
+      set(type STRING)
+    endif()
+    string(APPEND cache "set(${variable} [==[${${variable}}]==] CACHE ${type} \"\")\n")
+  endforeach()
+  file(CONFIGURE OUTPUT ${build}/abi/cache.cmake CONTENT "${cache}" @ONLY)
   set(outputs "")
   foreach(abi ${PEBBLE_EXTRA_ABIS})
     set(nested ${build}/abi/${abi})
@@ -314,12 +338,11 @@ function(_pebble_abi_builds file out)
     # Always run: the build itself knows what is out of date.
     add_custom_target(pebble_abi_${abi}
       COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${nested} -G ${CMAKE_GENERATOR}
+              -C ${build}/abi/cache.cmake
               -DPebbleSDK_DIR=${PEBBLE_SDK_ROOT}/cmake
               -DPEBBLE_ABI=${abi} -DPEBBLE_ABIS=
               -DPEBBLE_PLATFORMS=${platforms}
               -DPEBBLE_TIMESTAMP=${timestamp}
-              -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-              -DPEBBLE_WARNINGS_AS_ERRORS=${PEBBLE_WARNINGS_AS_ERRORS}
               --log-level=NOTICE
       COMMAND ${CMAKE_COMMAND} --build ${nested}
       BYPRODUCTS ${byproducts}
