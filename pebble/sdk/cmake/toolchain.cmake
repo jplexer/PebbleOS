@@ -1,19 +1,35 @@
 # SPDX-FileCopyrightText: 2026 Core Devices LLC
 # SPDX-License-Identifier: Apache-2.0
 #
-# The ARM toolchain apps are built with: the one installed next to the SDK
-# first, then whatever PATH has.
+# The toolchain apps are built with: the one installed next to the SDK
+# first, then whatever PATH has. Which one depends on the ABI the build
+# compiles for, the first one's unless the project's configuration, read
+# before this, says otherwise.
 
 set(CMAKE_SYSTEM_NAME Generic)
-set(CMAKE_SYSTEM_PROCESSOR arm)
+
+if(NOT PEBBLE_ABI_PREFIX)
+  set(PEBBLE_ABI armv7m)
+  set(PEBBLE_ABI_TOOLCHAIN arm-none-eabi)
+  set(PEBBLE_ABI_PREFIX arm-none-eabi-)
+endif()
+set(CMAKE_SYSTEM_PROCESSOR ${PEBBLE_ABI})
+# The compiler checks configure projects of their own.
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES
+  PEBBLE_ABI PEBBLE_ABI_TOOLCHAIN PEBBLE_ABI_PREFIX)
 
 get_filename_component(_pebble_toolchain
-  ${CMAKE_CURRENT_LIST_DIR}/../../../toolchain/arm-none-eabi/bin ABSOLUTE)
+  ${CMAKE_CURRENT_LIST_DIR}/../../../toolchain/${PEBBLE_ABI_TOOLCHAIN}/bin ABSOLUTE)
 
 foreach(tool gcc gcc-ar gcc-ranlib objcopy size)
   string(TOUPPER ${tool} var)
   string(REPLACE "-" "_" var ${var})
-  find_program(PEBBLE_${var} arm-none-eabi-${tool} HINTS ${_pebble_toolchain} REQUIRED)
+  find_program(PEBBLE_${var} ${PEBBLE_ABI_PREFIX}${tool} HINTS ${_pebble_toolchain})
+  if(NOT PEBBLE_${var})
+    message(FATAL_ERROR
+      "${PEBBLE_ABI_PREFIX}${tool}, which builds for ${PEBBLE_ABI}, is neither in "
+      "${_pebble_toolchain} nor on PATH")
+  endif()
 endforeach()
 
 set(CMAKE_C_COMPILER ${PEBBLE_GCC})

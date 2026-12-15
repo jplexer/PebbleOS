@@ -7,7 +7,7 @@ A platform is what apps are built against. It is a name and a description:
 | Display | width and height; rectangular or round; colour (8-bit) or black and white (1-bit) |
 | Features | `microphone`, `smartstrap`, `smartstrap_power`, `health`, `compass`, `touch`, `rgb_backlight`, `speaker`, `barometer` |
 | Limits | what an app may take: code and memory, worker memory, resources, the largest font glyph |
-| ABI | what app binaries are compiled for; `armv7m` is Cortex-M3 Thumb code with soft float |
+| ABI | what app binaries are compiled for, see [ABIs](#abis); `armv7m` is Cortex-M3 Thumb code with soft float |
 
 The name labels the platform's directory in the SDK and in a `.pbw`.
 Everything the builds need to know of a platform follows from its
@@ -115,6 +115,57 @@ platform is added to an SDK by adding a directory with this file and nothing
 else. A project picks among them by
 name, with `targetPlatforms` ({doc}`app_build`).
 
+## ABIs
+
+The ABI of a platform is what its app binaries are compiled for: the
+instructions, how functions are called, and how a binary is moved to
+where it is loaded. `ABIS` in `pebble/tools/pebble_sdk_platform.py` lists
+them, and `ABI_BUILDS` there says what a binary of each is built with. A
+binary and a watch say theirs by its number, so an ABI keeps its number.
+
+| Number | ABI | Compiled as | Toolchain |
+| --- | --- | --- | --- |
+| 1 | `armv7m` | Cortex-M3 Thumb, soft float, position independent | `arm-none-eabi` |
+| 2 | `xtensa-esp32s3` | the ESP32-S3's configuration of the Xtensa LX7, windowed calls | `xtensa-esp-elf` |
+| 3 | `rv32imc` | RV32IMC, `ilp32` calls, soft float, position independent | `riscv-none-elf` |
+
+`rv32imc` leaves out what not every core has: atomics (A), floating point
+registers (F, D) and the bit manipulation extensions. An Xtensa core is
+configured by whoever makes the chip, so its ABI is that of one chip.
+
+Every platform is of the first ABI. The other two are **experimental**: no
+firmware loads a binary of them yet, so what such a binary is compiled
+with may still change, and with it every binary built before. A project is
+only built for one it asks for (`PEBBLE_ABIS`, {doc}`app_build`), and
+nothing serves those binaries to a watch. An ABI that turns out wrong is
+not changed once it is no longer experimental: it is replaced by another,
+with a name and a number of its own.
+
+A binary of any ABI has the same header and is loaded the same way
+({doc}`how_it_works`). What differs is
+
+- the trampolines of `libpebble.a`, which reach the firmware's table of
+  functions with the instructions of the ABI and leave the arguments of
+  the call where the ABI passes them
+  (`pebble/tools/generate_native_sdk/generate_app_shim.py`);
+- which relocations name a word that holds an address, which the watch
+  adds the load address to. Xtensa code loads every address out of such a
+  word, so it needs no position independent code; the other two keep
+  addresses out of their instructions. On RV32 the build refuses a binary
+  that has an address in an instruction, which the watch could not move.
+
+Only a flexible binary is built for another ABI than the first: a binary
+built for a platform is for watches that all have the first. It is named
+after the binary it is compiled from and its ABI, `any.rv32imc`, and has
+the same resources.
+
+Firmware for an ABI has to load a binary as {doc}`how_it_works` says, call
+its entry point as the ABI calls a function, keep the functions of its
+table in the places `exported_symbols.json` gives them, and say its ABI in
+what it tells the phone of its platform ([What a watch says](#what-a-watch-says)).
+Until one does, the trampolines and the flags of its ABI are untried on a
+watch: the builds link and their relocations are checked, no more.
+
 ## Flexible binaries
 
 A binary built for a platform is right for one display, and a watch with
@@ -208,7 +259,7 @@ header's flags says the record is there.
 | --- | --- | --- |
 | 0xA8 | 1 | version (1) |
 | 0xA9 | 1 | length of the record in bytes (16) |
-| 0xAA | 1 | ABI (1 is `armv7m`) |
+| 0xAA | 1 | ABI, by its number ([ABIs](#abis)) |
 | 0xAB | 1 | display shape: 0 rectangular, 1 round, 2 either (flexible binaries only) |
 | 0xAC | 2 | display width |
 | 0xAE | 2 | display height |
@@ -391,6 +442,14 @@ resources and resource packs, beside `appinfo.json` and the JS, and a
 
 `platform` is that of the directory's manifest, and a pack says what display
 it is for as it does there. A binary with a worker has `"worker": true`.
+
+A flexible binary compiled for another ABI ([ABIs](#abis)) has a directory
+of its own, `any.rv32imc`, with the binary and its manifest and no
+resources: they are those of the binary it is compiled from. Its entry
+lists them as that one's does, and says where they are with
+`"resourcesDirectory": "any"`. Its manifest says the same, and has no
+`resources` of its own. A reader skips a binary of an ABI it does not
+know, as one that fits no watch it serves.
 
 A bundle is not installed as it is. Whatever has the bundle and knows the
 watch, the app store or `pebble-tool`, picks the binary and the resource

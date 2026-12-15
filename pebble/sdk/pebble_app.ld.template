@@ -30,8 +30,7 @@ SECTIONS
 
     .text :
     {
-        *(.text)
-        *(.text.*)
+        @TEXT@
         *(.rodata)
         *(.rodata*)
     } > APP

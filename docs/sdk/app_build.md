@@ -157,6 +157,15 @@ target_compile_options(app_aplite PRIVATE -DSMALL_FONTS)
 Platform differences in the code itself use the `PBL_*` defines, as
 before.
 
+A build compiles for one ABI ({doc}`platforms`). For each other one a
+flexible project is built for, it configures and runs a build of the same
+project in `<build>/abi/<ABI>`, with that ABI's toolchain. That one builds
+the flexible binaries alone, as `app_any.rv32imc`, and the first puts them
+into the bundle, or into `dist.zip` for a package. What the project's
+`CMakeLists.txt` sets reaches both builds; of what is given on the command
+line the second is passed `CMAKE_BUILD_TYPE` and
+`PEBBLE_WARNINGS_AS_ERRORS`.
+
 ## Functions
 
 `pebble_app(SOURCES ...)`
@@ -194,6 +203,13 @@ These are called from the top-level `CMakeLists.txt`.
 
 `PEBBLE_WARNINGS_AS_ERRORS`
 : Fail on compiler warnings. Off by default.
+
+`PEBBLE_ABIS`
+: Also build a flexible project for these ABIs no firmware runs yet
+  ({doc}`platforms`), e.g. `-DPEBBLE_ABIS=rv32imc,xtensa-esp32s3`. The
+  environment variable of the same name is the default. It needs the
+  toolchain of each, next to the SDK or on `PATH`, and every Pebble package
+  the project uses built for it.
 
 `CMAKE_C_STANDARD`
 : Apps build as C99 unless the project sets another standard before

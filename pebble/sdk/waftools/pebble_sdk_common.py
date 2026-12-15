@@ -142,6 +142,8 @@ def build(bld):
             source=find_sdk_component(bld, bld.env, "pebble_app.ld.template"),
             target=build_node.make_node("pebble_app.ld.auto"),
             INIT_ARRAYS="" if frozen else init_arrays,
+            # waf builds for the first ABI only.
+            TEXT="*(.text)\n        *(.text.*)",
             **bld.env.PLATFORM,
         )
 
