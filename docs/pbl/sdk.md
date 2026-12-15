@@ -17,6 +17,12 @@ describes what it is made of.
 The headers and `libpebble.a` are those of the ABI and go into one directory,
 `armv7m/`. Every platform has to build the same ones.
 
+The SDK also builds flexible apps for the ABIs no platform has yet. Each
+gets a directory with its own `libpebble.a` when its compiler is on `PATH`
+(`xtensa-esp32s3-elf-gcc`, `riscv-none-elf-gcc`); without it the command
+warns and leaves the ABI out. `--abi NAME`, which can be repeated, names
+one the SDK has to have.
+
 The frozen platforms get their headers from this checkout. Their
 `libpebble.a` and emulator are the ones they were frozen with, which are
 not in this repository: `--frozen` names a directory holding them as
